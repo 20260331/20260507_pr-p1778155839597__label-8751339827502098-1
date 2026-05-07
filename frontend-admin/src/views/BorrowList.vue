@@ -12,7 +12,10 @@
           </el-select>
           <el-button type="primary" @click="load">查询</el-button>
         </div>
-        <el-button v-if="isAdmin" type="primary" :icon="Plus" @click="openBorrow">借阅登记</el-button>
+        <div class="toolbar-right">
+          <el-button v-if="isAdmin" type="primary" :icon="Plus" @click="openBorrow">借阅登记</el-button>
+          <el-button v-else type="primary" :icon="Plus" @click="openBorrow">预约/借阅图书</el-button>
+        </div>
       </div>
       <el-table v-loading="loading" :data="displayList" stripe class="table-full-width">
         <el-table-column prop="id" label="ID" width="70" />
@@ -54,25 +57,46 @@
     </div>
 
     <!-- 借阅登记对话框 -->
-    <el-dialog v-model="borrowVisible" title="借阅登记" width="460px" @close="borrowFormRef?.resetFields()">
+    <el-dialog v-model="borrowVisible" :title="selectedBook?.availableStock > 0 ? '借阅登记' : '图书预约'" width="480px" @close="borrowFormRef?.resetFields()">
       <el-form ref="borrowFormRef" :model="borrowForm" :rules="borrowRules" label-width="80px">
-        <el-form-item label="用户" prop="userId">
-          <el-select v-model="borrowForm.userId" placeholder="选择用户" filterable style="width: 100%;">
+        <el-form-item v-if="isAdmin" label="用户" prop="userId">
+          <el-select v-model="borrowForm.userId" placeholder="选择用户" filterable style="width: 100%;" @change="onUserChange">
             <el-option v-for="u in userOptions" :key="u.id" :label="u.nickname || u.username" :value="u.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="图书" prop="bookId">
-          <el-select v-model="borrowForm.bookId" placeholder="选择图书" filterable style="width: 100%;">
-            <el-option v-for="b in bookOptions" :key="b.id" :label="`${b.title} (可借${b.availableStock})`" :value="b.id" :disabled="!b.availableStock" />
+          <el-select v-model="borrowForm.bookId" placeholder="选择图书" filterable style="width: 100%;" @change="onBookChange">
+            <el-option v-for="b in bookOptions" :key="b.id" :label="`${b.title}${b.availableStock > 0 ? ' (可借' + b.availableStock + ')' : ' (无库存)'}`" :value="b.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="借阅天数" prop="days">
+        <template v-if="borrowForm.bookId && selectedBook">
+          <div v-if="selectedBook.availableStock > 0" style="margin-bottom: 12px;">
+            <el-alert type="success" :closable="false" size="small">
+              该图书当前有 {{ selectedBook.availableStock }} 本可借，可直接借阅。
+            </el-alert>
+          </div>
+          <div v-else style="margin-bottom: 12px;">
+            <el-alert type="warning" :closable="false" size="small">
+              <div v-if="reservationStatus.userHasReservation">
+                您已预约该书，当前排队位置：<strong>第 {{ reservationStatus.userQueuePosition }} 位</strong>
+                <span v-if="reservationStatus.userReservationStatus === 'NOTIFIED'" style="color: #F56C6C; font-weight: 600;">（已通知，请尽快借阅！）</span>
+              </div>
+              <div v-else>
+                该图书暂无库存，当前有 <strong>{{ reservationStatus.pendingCount }}</strong> 人在排队预约。
+                <br />点击"预约"按钮加入排队，有书时将按顺序通知您。
+              </div>
+            </el-alert>
+          </div>
+        </template>
+        <el-form-item v-if="selectedBook?.availableStock > 0" label="借阅天数" prop="days">
           <el-input-number v-model="borrowForm.days" :min="1" :max="365" />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="borrowVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitLoading" @click="submitBorrow">确定</el-button>
+        <el-button v-if="selectedBook?.availableStock > 0" type="primary" :loading="submitLoading" @click="submitBorrow">确定借阅</el-button>
+        <el-button v-else-if="!reservationStatus.userHasReservation" type="warning" :loading="submitLoading" @click="submitReservation">加入预约排队</el-button>
+        <el-button v-else type="info" disabled>已预约，等待通知</el-button>
       </template>
     </el-dialog>
 
@@ -106,6 +130,7 @@ import { getBorrows, borrowBook, returnBook, renewBook } from '@/api/borrow'
 import { getUserOptions } from '@/api/user'
 import { getBookOptions } from '@/api/book'
 import { useUserStore } from '@/store/user'
+import { createReservation, getBookReservationStatus } from '@/api/reservation'
 
 const userStore = useUserStore()
 const isAdmin = computed(() => userStore.isAdmin)
@@ -131,6 +156,14 @@ const borrowRules = {
   bookId: [{ required: true, message: '请选择图书', trigger: 'change' }]
 }
 
+const selectedBook = ref(null)
+const reservationStatus = reactive({
+  pendingCount: 0,
+  userHasReservation: false,
+  userQueuePosition: 0,
+  userReservationStatus: ''
+})
+
 // 前端逾期筛选：status=OVERDUE 时只显示逾期记录
 const displayList = computed(() => {
   if (status.value === 'OVERDUE') {
@@ -155,9 +188,42 @@ async function load() {
 }
 
 function openBorrow() {
-  borrowForm.userId = null; borrowForm.bookId = null; borrowForm.days = 30
+  borrowForm.userId = isAdmin.value ? null : userStore.userInfo?.id
+  borrowForm.bookId = null
+  borrowForm.days = 30
+  selectedBook.value = null
+  reservationStatus.pendingCount = 0
+  reservationStatus.userHasReservation = false
+  reservationStatus.userQueuePosition = 0
+  reservationStatus.userReservationStatus = ''
   borrowVisible.value = true
   nextTick(() => borrowFormRef.value?.clearValidate())
+}
+
+async function onUserChange() {
+  if (borrowForm.bookId) {
+    await loadReservationStatus()
+  }
+}
+
+async function onBookChange(bookId) {
+  selectedBook.value = bookOptions.value.find(b => b.id === bookId) || null
+  await loadReservationStatus()
+}
+
+async function loadReservationStatus() {
+  if (!borrowForm.bookId) return
+  try {
+    const res = await getBookReservationStatus(borrowForm.bookId)
+    if (res.data) {
+      reservationStatus.pendingCount = res.data.pendingCount || 0
+      reservationStatus.userHasReservation = res.data.userHasReservation || false
+      reservationStatus.userQueuePosition = res.data.userQueuePosition || 0
+      reservationStatus.userReservationStatus = res.data.userReservationStatus || ''
+    }
+  } catch (e) {
+    console.error('加载预约状态失败', e)
+  }
 }
 
 async function loadOptions() {
@@ -171,6 +237,31 @@ async function submitBorrow() {
   try {
     await borrowBook(borrowForm); ElMessage.success('借阅成功')
     borrowVisible.value = false; load(); loadOptions()
+  } finally { submitLoading.value = false }
+}
+
+async function submitReservation() {
+  submitLoading.value = true
+  try {
+    const res = await createReservation({ bookId: borrowForm.bookId })
+    const reservation = res.data
+    ElMessage.success({
+      message: `预约成功！您是第 ${reservation.queuePosition} 位预约者。请耐心等待，有书时我们会第一时间通知您。`,
+      type: 'success',
+      duration: 5000,
+      showClose: true
+    })
+    borrowVisible.value = false
+    await loadOptions()
+  } catch (e) {
+    if (e.response?.data?.message) {
+      ElMessage.error({
+        message: '预约失败：' + e.response.data.message,
+        duration: 4000
+      })
+    } else {
+      ElMessage.error('预约失败，请稍后重试')
+    }
   } finally { submitLoading.value = false }
 }
 

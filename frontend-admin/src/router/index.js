@@ -17,6 +17,7 @@ const routes = [
       { path: 'books', name: 'Books', component: () => import('@/views/BookList.vue'), meta: { title: '图书管理', adminOnly: true } },
       { path: 'categories', name: 'Categories', component: () => import('@/views/CategoryList.vue'), meta: { title: '分类管理', adminOnly: true } },
       { path: 'borrows', name: 'Borrows', component: () => import('@/views/BorrowList.vue'), meta: { title: '借阅管理' } },
+      { path: 'reservations', name: 'Reservations', component: () => import('@/views/ReservationList.vue'), meta: { title: '预约管理' } },
       { path: 'users', name: 'Users', component: () => import('@/views/UserList.vue'), meta: { title: '用户管理', adminOnly: true } },
       { path: 'logs', name: 'Logs', component: () => import('@/views/LogList.vue'), meta: { title: '操作日志', adminOnly: true } }
     ]

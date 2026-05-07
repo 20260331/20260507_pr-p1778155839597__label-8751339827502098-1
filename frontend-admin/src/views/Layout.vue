@@ -38,6 +38,10 @@
           <el-icon><Document /></el-icon>
           <template #title><span>{{ userStore.isAdmin ? '借阅管理' : '我的借阅' }}</span></template>
         </el-menu-item>
+        <el-menu-item index="/reservations">
+          <el-icon><Tickets /></el-icon>
+          <template #title><span>{{ userStore.isAdmin ? '预约管理' : '我的预约' }}</span></template>
+        </el-menu-item>
         <el-menu-item v-if="userStore.isAdmin" index="/users">
           <el-icon><User /></el-icon>
           <template #title><span>用户管理</span></template>
@@ -93,8 +97,10 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { DataAnalysis, Reading, Collection, Document, User, List, Fold, Expand, SwitchButton, ArrowDown } from '@element-plus/icons-vue'
+import { ElMessageBox } from 'element-plus'
+import { DataAnalysis, Reading, Collection, Document, Tickets, User, List, Fold, Expand, SwitchButton, ArrowDown } from '@element-plus/icons-vue'
 import { useUserStore } from '@/store/user'
+import { getNotifications, markNotificationRead } from '@/api/reservation'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -102,6 +108,7 @@ const userStore = useUserStore()
 const isCollapsed = ref(false)
 const isMobile = ref(false)
 const mobileOpen = ref(false)
+let notificationTimer = null
 
 const sidebarWidth = computed(() => {
   if (isMobile.value) return '260px'
@@ -132,6 +139,54 @@ function toggleSidebar() {
   }
 }
 
+async function checkNotifications() {
+  if (!userStore.token || !userStore.userInfo || userStore.isAdmin) return
+  try {
+    const res = await getNotifications()
+    const notifications = res.data || []
+    if (notifications.length > 0) {
+      showNotificationDialog(notifications)
+    }
+  } catch (e) {
+    console.error('检查通知失败', e)
+  }
+}
+
+function showNotificationDialog(notifications) {
+  if (notifications.length === 0) return
+  const first = notifications[0]
+  ElMessageBox.confirm(
+    `🎉 好消息！您预约的《${first.bookTitle}》${first.bookAuthor ? '（' + first.bookAuthor + '）' : ''}已有库存，请尽快前往借阅！`,
+    '图书预约通知',
+    {
+      confirmButtonText: '马上去借阅',
+      cancelButtonText: '稍后再说',
+      type: 'success',
+      closeOnClickModal: false
+    }
+  ).then(async () => {
+    await markNotificationRead(first.id)
+    router.push('/borrows')
+  }).catch(async () => {
+    await markNotificationRead(first.id)
+  })
+}
+
+function startNotificationPolling() {
+  if (notificationTimer) return
+  notificationTimer = setInterval(() => {
+    checkNotifications()
+  }, 10000)
+  checkNotifications()
+}
+
+function stopNotificationPolling() {
+  if (notificationTimer) {
+    clearInterval(notificationTimer)
+    notificationTimer = null
+  }
+}
+
 function onMenuSelect() {
   if (isMobile.value) mobileOpen.value = false
 }
@@ -142,10 +197,14 @@ onMounted(async () => {
   }
   checkScreen()
   window.addEventListener('resize', checkScreen)
+  if (userStore.token && !userStore.isAdmin) {
+    startNotificationPolling()
+  }
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', checkScreen)
+  stopNotificationPolling()
 })
 
 function onLogout() {
