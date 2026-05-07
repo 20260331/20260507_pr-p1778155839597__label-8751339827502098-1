@@ -29,6 +29,7 @@ public class BorrowService {
     private final BorrowRecordMapper borrowRecordMapper;
     private final BookMapper bookMapper;
     private final UserMapper userMapper;
+    private final ReservationService reservationService;
 
     private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
     /** 每人最多同时借阅数量 */
@@ -94,6 +95,7 @@ public class BorrowService {
         if (book != null) {
             book.setAvailableStock(book.getAvailableStock() + 1);
             bookMapper.updateById(book);
+            reservationService.processReservationOnReturn(book.getId());
         }
         log.info("图书归还: recordId={}", recordId);
     }

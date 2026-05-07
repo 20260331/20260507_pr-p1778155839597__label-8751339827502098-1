@@ -58,3 +58,14 @@ CREATE TABLE IF NOT EXISTS operation_logs (
 -- 兼容已有数据库：为 borrow_records 添加 renew_count 列（如果不存在）
 -- SQLite 不支持 IF NOT EXISTS，通过 PRAGMA 检查后忽略错误
 ALTER TABLE borrow_records ADD COLUMN renew_count INTEGER DEFAULT 0;
+
+CREATE TABLE IF NOT EXISTS reservations (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL,
+    book_id         INTEGER NOT NULL,
+    status          TEXT    DEFAULT 'PENDING',
+    queue_position  INTEGER DEFAULT 0,
+    created_at      TEXT    DEFAULT (datetime('now','localtime')),
+    updated_at      TEXT    DEFAULT (datetime('now','localtime')),
+    notified_at     TEXT
+);
