@@ -38,6 +38,10 @@
           <el-icon><Document /></el-icon>
           <template #title><span>{{ userStore.isAdmin ? '借阅管理' : '我的借阅' }}</span></template>
         </el-menu-item>
+        <el-menu-item index="/reservations">
+          <el-icon><Bell /></el-icon>
+          <template #title><span>{{ userStore.isAdmin ? '预约排队' : '我的预约' }}</span></template>
+        </el-menu-item>
         <el-menu-item v-if="userStore.isAdmin" index="/users">
           <el-icon><User /></el-icon>
           <template #title><span>用户管理</span></template>
@@ -93,7 +97,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { DataAnalysis, Reading, Collection, Document, User, List, Fold, Expand, SwitchButton, ArrowDown } from '@element-plus/icons-vue'
+import { DataAnalysis, Reading, Collection, Document, User, List, Fold, Expand, SwitchButton, ArrowDown, Bell } from '@element-plus/icons-vue'
 import { useUserStore } from '@/store/user'
 
 const router = useRouter()
