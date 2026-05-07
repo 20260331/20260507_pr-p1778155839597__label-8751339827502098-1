@@ -66,6 +66,9 @@
             <el-option v-for="b in bookOptions" :key="b.id" :label="`${b.title} (可借${b.availableStock})`" :value="b.id" :disabled="!b.availableStock" />
           </el-select>
         </el-form-item>
+        <el-form-item v-if="selectedBookOutOfStock" label="">
+          <el-button type="warning" @click="handleReserveFromDialog">库存不足，预约排队</el-button>
+        </el-form-item>
         <el-form-item label="借阅天数" prop="days">
           <el-input-number v-model="borrowForm.days" :min="1" :max="365" />
         </el-form-item>
@@ -105,6 +108,7 @@ import { Plus } from '@element-plus/icons-vue'
 import { getBorrows, borrowBook, returnBook, renewBook } from '@/api/borrow'
 import { getUserOptions } from '@/api/user'
 import { getBookOptions } from '@/api/book'
+import { reserveBook } from '@/api/reservation'
 import { useUserStore } from '@/store/user'
 
 const userStore = useUserStore()
@@ -130,6 +134,12 @@ const borrowRules = {
   userId: [{ required: true, message: '请选择用户', trigger: 'change' }],
   bookId: [{ required: true, message: '请选择图书', trigger: 'change' }]
 }
+
+const selectedBookOutOfStock = computed(() => {
+  if (!borrowForm.bookId) return false
+  const book = bookOptions.value.find(b => b.id === borrowForm.bookId)
+  return book && book.availableStock <= 0
+})
 
 // 前端逾期筛选：status=OVERDUE 时只显示逾期记录
 const displayList = computed(() => {
@@ -171,6 +181,20 @@ async function submitBorrow() {
   try {
     await borrowBook(borrowForm); ElMessage.success('借阅成功')
     borrowVisible.value = false; load(); loadOptions()
+  } finally { submitLoading.value = false }
+}
+
+async function handleReserveFromDialog() {
+  if (!borrowForm.userId || !borrowForm.bookId) {
+    ElMessage.warning('请先选择用户和图书')
+    return
+  }
+  submitLoading.value = true
+  try {
+    await reserveBook({ bookId: borrowForm.bookId, userId: borrowForm.userId })
+    ElMessage.success('预约排队成功，有货时将按顺序通知')
+    borrowVisible.value = false
+  } catch {
   } finally { submitLoading.value = false }
 }
 
