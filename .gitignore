@@ -1,0 +1,39 @@
+# Java
+*.class
+*.jar
+*.war
+*.ear
+target/
+!.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+*.iws
+*.ipr
+.vscode/
+.settings/
+.project
+.classpath
+
+# Node
+node_modules/
+dist/
+.npm
+.eslintcache
+
+# OS
+.DS_Store
+Thumbs.db
+
+# SQLite
+*.db
+data/
+
+# Logs
+*.log
+logs/
+
+# Env
+.env
+.env.local
